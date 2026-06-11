@@ -22,8 +22,8 @@ Juego online de palabras para jugar con amigos, inspirado en **BombParty** de [j
 ```bash
 git clone <url-de-este-repositorio>
 cd bombIA
-npm install
-npm start
+pnpm install
+pnpm start
 ```
 
 Abre **http://localhost:3000** en el navegador. ¡Listo!
@@ -71,19 +71,19 @@ El servidor escucha en el puerto 3000 (configurable con la variable `PORT`). Opc
   ngrok http 3000
   ```
   Comparte la URL que te da el túnel.
-- **Desplegado**: cualquier servicio que ejecute Node.js (Railway, Render, Fly.io, un VPS...) con `npm install && npm start`.
+- **Desplegado**: cualquier servicio que ejecute Node.js (Railway, Render, Fly.io, un VPS...) con `pnpm install && pnpm start`.
 
 ## Pruebas
 
-Con el servidor levantado en otra terminal (`npm start`):
+Con el servidor levantado en otra terminal (`pnpm start`):
 
 ```bash
 node test/e2e.js              # salas, límite de 10, diccionarios, chat, reconexión y una partida completa
-npm run test:dictionary       # estadísticas del diccionario y sílabas de ejemplo
+pnpm run test:dictionary      # estadísticas del diccionario y sílabas de ejemplo
 
 # Persistencia (en dos fases, reiniciando el servidor entre medias):
 node test/persistence.js setup   # crea una sala con diccionario propio
-#   -> reinicia el servidor (Ctrl+C y npm start de nuevo)
+#   -> reinicia el servidor (Ctrl+C y pnpm start de nuevo)
 node test/persistence.js verify  # comprueba que la sala, el diccionario y el chat sobrevivieron
 ```
 

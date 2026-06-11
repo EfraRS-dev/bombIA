@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "bombia",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "pnpm",
       "runtimeArgs": ["start"],
       "port": 3000
     }

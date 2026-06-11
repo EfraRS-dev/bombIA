@@ -1,6 +1,6 @@
 'use strict';
 
-// Prueba end-to-end headless contra un servidor ya levantado (npm start).
+// Prueba end-to-end headless contra un servidor ya levantado (pnpm start).
 // Cubre: salas y límite de 10, diccionarios personalizados, reconexión con
 // clientId, chat y una partida completa hasta que haya ganador.
 // Uso: node test/e2e.js

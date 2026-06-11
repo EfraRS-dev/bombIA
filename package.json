@@ -8,8 +8,10 @@
     "test:dictionary": "node server/dictionary.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=18",
+    "pnpm": ">=9"
   },
+  "packageManager": "pnpm@11.5.2",
   "license": "MIT",
   "dependencies": {
     "an-array-of-spanish-words": "^2.0.0",
