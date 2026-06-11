@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>bombIA 💣 — BombParty con amigos</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💣</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="logo">💣 bomb<span>IA</span></div>
+  </header>
+
+  <main>
+    <!-- ===== Vista: lobby inicial ===== -->
+    <section id="view-lobby" class="view">
+      <h1 class="title">💣 bomb<span>IA</span></h1>
+      <p class="tagline">Escribe una palabra con la sílaba antes de que la bomba explote.<br>Hasta 10 jugadores por sala. Trae tu propio diccionario.</p>
+      <div class="card lobby-card">
+        <label for="nickname-input">Tu apodo</label>
+        <input id="nickname-input" maxlength="20" placeholder="Escribe tu apodo" autocomplete="off">
+        <button id="create-room-btn" class="btn primary big">Crear sala</button>
+        <div class="divider"><span>o únete a una</span></div>
+        <div class="join-row">
+          <input id="join-code-input" maxlength="4" placeholder="CÓDIGO" autocomplete="off">
+          <button id="join-room-btn" class="btn">Unirse</button>
+        </div>
+        <p id="lobby-error" class="error hidden"></p>
+      </div>
+    </section>
+
+    <!-- ===== Vista: sala ===== -->
+    <section id="view-room" class="view hidden">
+      <div class="room-header">
+        <button id="copy-code-btn" class="code-chip" title="Copiar código de la sala">
+          Sala <b id="room-code"></b> <span class="copy-ico">⧉</span>
+        </button>
+        <span id="dict-chip" class="dict-chip" title="Diccionario activo"></span>
+        <button id="leave-btn" class="btn small danger">Salir</button>
+      </div>
+
+      <!-- Lobby de la sala (antes/después de jugar) -->
+      <div id="room-lobby">
+        <div class="columns">
+          <div class="card players-card">
+            <h2>Jugadores <span id="player-count" class="muted"></span></h2>
+            <ul id="player-list"></ul>
+            <p class="muted tip">Comparte el código de arriba para que entren tus amigos.</p>
+          </div>
+
+          <div class="card settings-card">
+            <h2>Ajustes</h2>
+            <div class="setting">
+              <label for="set-startingLives">Vidas iniciales</label>
+              <input type="number" id="set-startingLives" min="1" max="5" data-setting="startingLives">
+            </div>
+            <div class="setting">
+              <label for="set-maxLives">Vidas máximas</label>
+              <input type="number" id="set-maxLives" min="1" max="9" data-setting="maxLives">
+            </div>
+            <div class="setting">
+              <label for="set-minTurnSeconds">Turno mínimo (segundos)</label>
+              <input type="number" id="set-minTurnSeconds" min="3" max="10" data-setting="minTurnSeconds">
+            </div>
+            <div class="setting">
+              <label for="set-difficulty">Dificultad de las sílabas</label>
+              <select id="set-difficulty" data-setting="difficulty">
+                <option value="easy">Fácil (sílabas muy comunes)</option>
+                <option value="medium">Media</option>
+                <option value="hard">Difícil (sílabas raras)</option>
+              </select>
+            </div>
+
+            <h2>Diccionario</h2>
+            <p id="dict-info" class="muted"></p>
+            <div id="dict-upload">
+              <input type="file" id="dict-file" accept=".txt,text/plain">
+              <select id="dict-mode">
+                <option value="merge">Fusionar con el español (extiende palabras)</option>
+                <option value="standalone">Usar solo este archivo (otro idioma)</option>
+              </select>
+              <div class="dict-buttons">
+                <button id="dict-upload-btn" class="btn small">Subir diccionario</button>
+                <button id="dict-reset-btn" class="btn small ghost">Restaurar español</button>
+              </div>
+              <p class="muted tip">Archivo .txt con una palabra por línea (mín. 50 palabras si es independiente).</p>
+              <p id="dict-status" class="hidden"></p>
+            </div>
+
+            <button id="start-btn" class="btn primary big">¡Empezar partida!</button>
+            <p id="waiting-leader" class="muted hidden">Esperando a que el líder 👑 empiece la partida…</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Área de juego -->
+      <div id="game-area" class="hidden">
+        <div id="arena">
+          <div id="bomb-center">
+            <div id="bomb">💣</div>
+            <div id="syllable"></div>
+            <div id="last-word"></div>
+          </div>
+        </div>
+        <div id="word-bar">
+          <input id="word-input" autocomplete="off" spellcheck="false" placeholder="Espera tu turno…" disabled>
+          <p id="reject-reason" class="error hidden"></p>
+        </div>
+        <div id="game-log"></div>
+      </div>
+
+      <!-- Overlay fin de partida -->
+      <div id="gameover-overlay" class="overlay hidden">
+        <div class="overlay-card">
+          <div id="winner-emoji">🏆</div>
+          <h2 id="winner-text"></h2>
+          <button id="back-lobby-btn" class="btn primary">Volver a la sala</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/lobby.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
