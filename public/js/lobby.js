@@ -20,18 +20,21 @@ function showLobbyError(message) {
 function handleJoinAck(res) {
   if (!res || res.error) {
     showLobbyError(res ? res.error : 'Error desconocido');
+    localStorage.removeItem('bombia-room');
     return;
   }
   hide($('#lobby-error'));
   state.nickname = res.nickname;
   state.inGameView = false;
+  localStorage.setItem('bombia-room', res.code);
   hide($('#game-area'));
   show($('#room-lobby'));
   switchView('room');
+  renderChat(res.chat || []);
 }
 
 $('#create-room-btn').addEventListener('click', () => {
-  socket.emit('createRoom', { nickname: getNickname() }, handleJoinAck);
+  socket.emit('createRoom', { clientId: state.clientId, nickname: getNickname() }, handleJoinAck);
 });
 
 $('#join-room-btn').addEventListener('click', joinRoom);
@@ -45,12 +48,29 @@ function joinRoom() {
     showLobbyError('El código tiene 4 letras');
     return;
   }
-  socket.emit('joinRoom', { code, nickname: getNickname() }, handleJoinAck);
+  socket.emit('joinRoom', { code, clientId: state.clientId, nickname: getNickname() }, handleJoinAck);
 }
+
+// Reconexión: si guardamos una sala, volvemos a entrar al (re)conectar.
+window.autoRejoin = function autoRejoin() {
+  const code = localStorage.getItem('bombia-room');
+  if (!code) return;
+  const nickname = state.nickname || nicknameInput.value.trim() || 'Jugador';
+  socket.emit('joinRoom', { code, clientId: state.clientId, nickname }, (res) => {
+    if (res && res.ok) {
+      handleJoinAck(res);
+    } else {
+      localStorage.removeItem('bombia-room'); // la sala ya no existe
+    }
+  });
+};
+// Intento inicial al cargar la página (por si recargamos dentro de una sala).
+if (localStorage.getItem('bombia-room') && socket.connected) window.autoRejoin();
 
 // ===== Cabecera de la sala =====
 $('#leave-btn').addEventListener('click', () => {
   socket.emit('leaveRoom');
+  localStorage.removeItem('bombia-room');
   state.room = null;
   state.game = null;
   state.inGameView = false;
@@ -102,7 +122,7 @@ $('#dict-upload-btn').addEventListener('click', async () => {
     const params = new URLSearchParams({ room: state.room.code, mode, name });
     const res = await fetch(`/api/dictionary?${params}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain', 'X-Socket-Id': socket.id },
+      headers: { 'Content-Type': 'text/plain', 'X-Client-Id': state.clientId },
       body: text,
     });
     const data = await res.json();
@@ -129,4 +149,52 @@ $('#dict-reset-btn').addEventListener('click', () => {
 // ===== Empezar partida =====
 $('#start-btn').addEventListener('click', () => {
   socket.emit('startGame');
+});
+
+// ===== Chat =====
+const chatInput = $('#chat-input');
+const chatMessages = $('#chat-messages');
+
+function appendChatMessage(msg) {
+  const div = document.createElement('div');
+  div.className = 'chat-msg ' + (msg.type === 'system' ? 'system' : 'user');
+  if (msg.type === 'system') {
+    div.textContent = msg.text;
+  } else {
+    const who = document.createElement('span');
+    who.className = 'chat-nick';
+    who.style.color = msg.color || 'var(--accent)';
+    who.textContent = msg.nickname + ': ';
+    const body = document.createElement('span');
+    body.textContent = msg.text;
+    div.appendChild(who);
+    div.appendChild(body);
+  }
+  chatMessages.appendChild(div);
+  while (chatMessages.children.length > 80) chatMessages.firstChild.remove();
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function renderChat(history) {
+  chatMessages.innerHTML = '';
+  for (const msg of history) appendChatMessage(msg);
+}
+
+function sendChat() {
+  const text = chatInput.value.trim();
+  if (!text) return;
+  socket.emit('chat', { text });
+  chatInput.value = '';
+}
+
+$('#chat-send-btn').addEventListener('click', sendChat);
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); sendChat(); }
+});
+
+socket.on('chatMessage', (msg) => {
+  appendChatMessage(msg);
+  if (msg.type === 'user' && msg.nickname !== state.nickname && window.Sounds) {
+    window.Sounds.play('chat');
+  }
 });

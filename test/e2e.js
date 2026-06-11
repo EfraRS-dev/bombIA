@@ -1,25 +1,28 @@
 'use strict';
 
 // Prueba end-to-end headless contra un servidor ya levantado (npm start).
-// Simula una sala con 3 jugadores, valida el límite de 10, los diccionarios
-// personalizados y una partida completa hasta que haya ganador.
+// Cubre: salas y límite de 10, diccionarios personalizados, reconexión con
+// clientId, chat y una partida completa hasta que haya ganador.
 // Uso: node test/e2e.js
 
+const crypto = require('crypto');
 const { io } = require('socket.io-client');
 const { getBaseDictionary } = require('../server/dictionary');
 
 const URL = process.env.BOMBIA_URL || 'http://localhost:3000';
 
-function connect() {
+// Cada conexión lleva un clientId estable, como hace el navegador.
+function connect(clientId = crypto.randomUUID()) {
   return new Promise((resolve, reject) => {
     const socket = io(URL, { transports: ['websocket'] });
+    socket.clientId = clientId;
     socket.once('connect', () => resolve(socket));
     socket.once('connect_error', reject);
   });
 }
 
 function emitAck(socket, event, payload) {
-  return new Promise((resolve) => socket.emit(event, payload, resolve));
+  return new Promise((resolve) => socket.emit(event, { ...payload, clientId: socket.clientId }, resolve));
 }
 
 function waitFor(socket, event, predicate = () => true, timeoutMs = 60000) {
@@ -57,7 +60,11 @@ async function main() {
   console.log('\n[1] Salas: crear, unirse y límite de jugadores');
   const ana = await connect();
   const beto = await connect();
-  const carla = await connect();
+  let carla = await connect();
+
+  // Rastrea siempre el último estado de la sala visto por Ana.
+  let lastRoom = null;
+  ana.on('roomUpdate', (r) => { lastRoom = r; });
 
   const created = await emitAck(ana, 'createRoom', { nickname: 'Ana' });
   assert(created.ok && /^[A-Z]{4}$/.test(created.code), `sala creada con código ${created.code}`);
@@ -82,10 +89,11 @@ async function main() {
   const fullRes = await emitAck(eleventh, 'joinRoom', { code, nickname: 'Tarde' });
   assert(fullRes.error && fullRes.error.includes('llena'), `jugador 11 rechazado: "${fullRes.error}"`);
   eleventh.disconnect();
-  const update = waitFor(ana, 'roomUpdate', (r) => r.players.length === 3, 10000);
+  // Al desconectarse quedan como fantasmas en gracia: la cuenta de CONECTADOS baja a 3.
+  const update = waitFor(ana, 'roomUpdate', (r) => r.players.filter((p) => p.connected).length === 3, 10000);
   extras.forEach((s) => s.disconnect());
   await update;
-  assert(true, 'los 7 extras salen y la sala vuelve a 3 jugadores');
+  assert(true, 'los 7 extras se desconectan y quedan 3 jugadores conectados');
 
   console.log('\n[2] Diccionario personalizado');
   // Solo letras: la normalización descarta palabras con dígitos.
@@ -94,14 +102,14 @@ async function main() {
   ).join('\n');
   const upBeto = await fetch(`${URL}/api/dictionary?room=${code}&mode=standalone&name=test`, {
     method: 'POST',
-    headers: { 'Content-Type': 'text/plain', 'X-Socket-Id': beto.id },
+    headers: { 'Content-Type': 'text/plain', 'X-Client-Id': beto.clientId },
     body: fakeWords,
   });
   assert(upBeto.status === 403, 'subida rechazada si no eres el líder (403)');
 
   const upStandalone = await fetch(`${URL}/api/dictionary?room=${code}&mode=standalone&name=inventado`, {
     method: 'POST',
-    headers: { 'Content-Type': 'text/plain', 'X-Socket-Id': ana.id },
+    headers: { 'Content-Type': 'text/plain', 'X-Client-Id': ana.clientId },
     body: fakeWords,
   });
   const dataStandalone = await upStandalone.json();
@@ -110,14 +118,14 @@ async function main() {
 
   const tooSmall = await fetch(`${URL}/api/dictionary?room=${code}&mode=standalone&name=mini`, {
     method: 'POST',
-    headers: { 'Content-Type': 'text/plain', 'X-Socket-Id': ana.id },
+    headers: { 'Content-Type': 'text/plain', 'X-Client-Id': ana.clientId },
     body: 'uno\ndos\ntres',
   });
   assert(tooSmall.status === 400, 'diccionario independiente con <50 palabras rechazado (400)');
 
   const upMerge = await fetch(`${URL}/api/dictionary?room=${code}&mode=merge&name=extra`, {
     method: 'POST',
-    headers: { 'Content-Type': 'text/plain', 'X-Socket-Id': ana.id },
+    headers: { 'Content-Type': 'text/plain', 'X-Client-Id': ana.clientId },
     body: 'palabrarisima\n',
   });
   const dataMerge = await upMerge.json();
@@ -128,16 +136,44 @@ async function main() {
   await restored;
   assert(true, 'diccionario restaurado al español');
 
-  console.log('\n[3] Partida completa');
+  console.log('\n[3] Chat');
+  const chatSeen = waitFor(beto, 'chatMessage', (m) => m.type === 'user' && m.text === 'hola a todos', 10000);
+  ana.emit('chat', { text: 'hola a todos' });
+  const chatMsg = await chatSeen;
+  assert(chatMsg.nickname === 'Ana', `Beto recibe el mensaje de chat de Ana: "${chatMsg.text}"`);
+
+  console.log('\n[4] Reconexión con clientId (recupera el sitio)');
+  const carlaColor = lastRoom.players.find((p) => p.nickname === 'Carla').color;
+  const carlaId = carla.clientId;
+  carla.disconnect();
+  await waitFor(ana, 'roomUpdate', (r) => {
+    const c = r.players.find((p) => p.id === carlaId);
+    return c && !c.connected;
+  }, 10000);
+  assert(true, 'Carla aparece como desconectada tras cerrar');
+  carla = await connect(carlaId); // mismo clientId
+  const rejoin = await emitAck(carla, 'joinRoom', { code, nickname: 'Carla' });
+  assert(rejoin.ok, 'Carla reconecta con el mismo clientId');
+  const afterRejoin = await waitFor(ana, 'roomUpdate', (r) => {
+    const c = r.players.find((p) => p.id === carlaId);
+    return c && c.connected;
+  }, 10000);
+  const carlaAfter = afterRejoin.players.find((p) => p.id === carlaId);
+  assert(afterRejoin.players.filter((p) => p.id === carlaId).length === 1, 'no se duplica: sigue habiendo una sola Carla');
+  assert(carlaAfter.color === carlaColor, 'Carla conserva su color al reconectar');
+
+  console.log('\n[5] Partida completa');
   ana.emit('updateSettings', { startingLives: 1, minTurnSeconds: 3, difficulty: 'easy' });
   await waitFor(ana, 'roomUpdate', (r) => r.settings.startingLives === 1, 10000);
   assert(true, 'ajustes aplicados (1 vida, turno mínimo 3 s)');
 
-  const sockets = { [ana.id]: ana, [beto.id]: beto, [carla.id]: carla };
+  // El juego identifica a los jugadores por clientId.
+  const sockets = { [ana.clientId]: ana, [beto.clientId]: beto, [carla.clientId]: carla };
+  const nickOf = (id) => ({ [ana.clientId]: 'Ana', [beto.clientId]: 'Beto', [carla.clientId]: 'Carla' }[id] || '???');
   const firstTurn = waitFor(ana, 'turnStart', () => true, 10000);
   ana.emit('startGame');
   let turn = await firstTurn;
-  assert(turn.syllable && turn.gameState.players.length === 3, `partida iniciada, sílaba «${turn.syllable}»`);
+  assert(turn.syllable && turn.gameState.players.length === 3, `partida iniciada con 3 jugadores, sílaba «${turn.syllable}»`);
 
   // Palabra inválida: el jugador en turno manda algo que no existe.
   let current = sockets[turn.playerId];
@@ -162,9 +198,6 @@ async function main() {
 
   // Palabra repetida.
   const repeatWord = [...used][0];
-  if (repeatWord.includes(turn.syllable)) {
-    console.log('  (la palabra repetida coincide con la sílaba, se prueba el rechazo)');
-  }
   current = sockets[turn.playerId];
   const rejRepeat = waitFor(current, 'wordRejected', () => true, 10000);
   current.emit('submitWord', { word: repeatWord });
@@ -173,7 +206,7 @@ async function main() {
 
   // Nadie responde más: la bomba explota hasta que quede un ganador.
   console.log('  esperando explosiones (la bomba tarda 10-30 s en explotar)...');
-  ana.on('bombExploded', (p) => console.log(`  💥 explotó con ${p.playerId === ana.id ? 'Ana' : p.playerId === beto.id ? 'Beto' : 'Carla'} (vidas: ${p.livesLeft})`));
+  ana.on('bombExploded', (p) => console.log(`  💥 explotó con ${nickOf(p.playerId)} (vidas: ${p.livesLeft})`));
   const over = await waitFor(ana, 'gameOver', () => true, 180000);
   assert(['Ana', 'Beto', 'Carla'].includes(over.winnerNickname), `ganador: ${over.winnerNickname}`);
   const finalAlive = over.gameState.players.filter((p) => !p.eliminated);

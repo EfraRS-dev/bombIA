@@ -14,13 +14,16 @@ class BombPartyGame {
     this.emit = emit; // (evento, payload) => broadcast a toda la sala
     this.state = 'playing';
     this.usedWords = new Set();
-    this.players = room.players.map((p) => ({
-      id: p.id,
-      nickname: p.nickname,
-      lives: room.settings.startingLives,
-      bonusLetters: [],
-      eliminated: false,
-    }));
+    // Solo entran a la partida los jugadores conectados en este momento.
+    this.players = room.players
+      .filter((p) => p.connected)
+      .map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        lives: room.settings.startingLives,
+        bonusLetters: [],
+        eliminated: false,
+      }));
     this.currentIndex = -1;
     this.syllable = null;
     this.bombDeadline = 0;

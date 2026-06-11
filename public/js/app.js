@@ -3,7 +3,20 @@
 const socket = io();
 const $ = (sel) => document.querySelector(sel);
 
+// Identidad estable del navegador: sobrevive a refrescos y reinicios del
+// servidor, y permite reclamar el sitio en la sala al reconectar.
+function getClientId() {
+  let id = localStorage.getItem('bombia-client-id');
+  if (!id) {
+    id = (crypto.randomUUID && crypto.randomUUID()) ||
+      `c-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem('bombia-client-id', id);
+  }
+  return id;
+}
+
 const state = {
+  clientId: getClientId(),
   nickname: localStorage.getItem('bombia-nick') || '',
   room: null,          // último roomUpdate del servidor
   game: null,          // último snapshot de partida
@@ -14,6 +27,19 @@ const state = {
 
 function show(el) { el.classList.remove('hidden'); }
 function hide(el) { el.classList.add('hidden'); }
+
+// ===== Botón de sonido =====
+const muteBtn = $('#mute-btn');
+function refreshMuteBtn() {
+  const muted = window.Sounds && window.Sounds.isMuted();
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+  muteBtn.classList.toggle('muted', !!muted);
+}
+muteBtn.addEventListener('click', () => {
+  if (window.Sounds) window.Sounds.toggleMute();
+  refreshMuteBtn();
+});
+refreshMuteBtn();
 
 function switchView(name) {
   if (name === 'lobby') {
@@ -26,7 +52,11 @@ function switchView(name) {
 }
 
 function isLeader() {
-  return state.room && state.room.leaderId === socket.id;
+  return state.room && state.room.leaderId === state.clientId;
+}
+
+function isMe(playerId) {
+  return playerId === state.clientId;
 }
 
 function playerColor(playerId) {
@@ -58,12 +88,13 @@ function renderRoom() {
   list.innerHTML = '';
   for (const p of room.players) {
     const li = document.createElement('li');
+    if (!p.connected) li.classList.add('offline');
     const avatar = document.createElement('span');
     avatar.className = 'avatar';
     avatar.style.background = p.color;
     avatar.textContent = p.nickname[0].toUpperCase();
     const name = document.createElement('span');
-    name.textContent = p.nickname + (p.id === socket.id ? ' (tú)' : '');
+    name.textContent = p.nickname + (isMe(p.id) ? ' (tú)' : '') + (p.connected ? '' : ' (desconectado)');
     li.appendChild(avatar);
     li.appendChild(name);
     if (p.isLeader) {
@@ -98,7 +129,7 @@ function renderRoom() {
 
 socket.on('roomUpdate', (room) => {
   state.room = room;
-  const stillInRoom = room.players.some((p) => p.id === socket.id);
+  const stillInRoom = room.players.some((p) => isMe(p.id));
   if (!stillInRoom) return;
   renderRoom();
 
@@ -110,15 +141,21 @@ socket.on('roomUpdate', (room) => {
   }
 });
 
+// Reconexión automática: al (re)conectar, si estábamos en una sala intentamos
+// volver a entrar con el mismo clientId para recuperar el sitio (autoRejoin
+// está definido en lobby.js).
+socket.on('connect', () => {
+  if (window.autoRejoin) window.autoRejoin();
+});
+
 socket.on('disconnect', () => {
-  state.room = null;
-  state.game = null;
-  state.inGameView = false;
-  hide($('#game-area'));
-  show($('#room-lobby'));
-  hide($('#gameover-overlay'));
-  switchView('lobby');
-  const err = $('#lobby-error');
-  err.textContent = 'Se perdió la conexión con el servidor. Vuelve a entrar.';
-  show(err);
+  // El servidor cayó o se perdió la red; socket.io reintentará reconectar y
+  // el handler 'connect' nos devolverá a la sala automáticamente.
+  const banner = $('#reconnect-banner');
+  if (banner) show(banner);
+});
+
+socket.io.on('reconnect', () => {
+  const banner = $('#reconnect-banner');
+  if (banner) hide(banner);
 });

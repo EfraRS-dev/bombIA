@@ -10,7 +10,10 @@
 <body>
   <header class="topbar">
     <div class="logo">💣 bomb<span>IA</span></div>
+    <button id="mute-btn" class="icon-btn" title="Activar/silenciar sonidos">🔊</button>
   </header>
+
+  <div id="reconnect-banner" class="banner hidden">⚠️ Conexión perdida… reconectando</div>
 
   <main>
     <!-- ===== Vista: lobby inicial ===== -->
@@ -110,6 +113,16 @@
         <div id="game-log"></div>
       </div>
 
+      <!-- Chat de la sala (visible en lobby y durante la partida) -->
+      <div id="chat-panel" class="card">
+        <div class="chat-header">💬 Chat de la sala</div>
+        <div id="chat-messages"></div>
+        <div class="chat-input-row">
+          <input id="chat-input" maxlength="240" placeholder="Escribe un mensaje…" autocomplete="off">
+          <button id="chat-send-btn" class="btn small">Enviar</button>
+        </div>
+      </div>
+
       <!-- Overlay fin de partida -->
       <div id="gameover-overlay" class="overlay hidden">
         <div class="overlay-card">
@@ -122,6 +135,7 @@
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="js/sounds.js"></script>
   <script src="js/app.js"></script>
   <script src="js/lobby.js"></script>
   <script src="js/game.js"></script>

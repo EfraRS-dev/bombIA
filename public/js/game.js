@@ -52,7 +52,7 @@ function renderArena() {
 
     const name = document.createElement('div');
     name.className = 'name';
-    name.textContent = p.nickname + (p.id === socket.id ? ' (tú)' : '');
+    name.textContent = p.nickname + (isMe(p.id) ? ' (tú)' : '');
 
     const hearts = document.createElement('div');
     hearts.className = 'hearts';
@@ -90,19 +90,22 @@ function updateSeatLives(playerId) {
   if (gp.eliminated) seat.classList.add('eliminated');
 }
 
+let wasMyTurn = false;
 function updateInput() {
-  const myTurn = state.currentPlayerId === socket.id && state.game && state.game.state === 'playing';
+  const myTurn = isMe(state.currentPlayerId) && state.game && state.game.state === 'playing';
   wordInput.disabled = !myTurn;
   wordInput.classList.toggle('my-turn', myTurn);
   if (myTurn) {
+    if (!wasMyTurn && window.Sounds) window.Sounds.play('turn'); // empieza tu turno
     wordInput.value = '';
     wordInput.placeholder = `Palabra con «${(state.syllable || '').toUpperCase()}»`;
     wordInput.focus();
   } else {
-    wordInput.placeholder = state.game && state.game.players.some((p) => p.id === socket.id)
+    wordInput.placeholder = state.game && state.game.players.some((p) => isMe(p.id))
       ? 'Espera tu turno…'
       : 'Estás de espectador hasta la próxima partida';
   }
+  wasMyTurn = myTurn;
   hide($('#reject-reason'));
 }
 
@@ -146,6 +149,7 @@ socket.on('wordAccepted', ({ playerId, word }) => {
   ok.textContent = `${playerNickname(playerId)}: ${word} ✓`;
   last.appendChild(ok);
   addLog(`${playerNickname(playerId)} ✓ ${word}`, 'ok');
+  if (window.Sounds) window.Sounds.play('accepted');
 });
 
 socket.on('wordRejected', ({ playerId, word, reason }) => {
@@ -158,11 +162,12 @@ socket.on('wordRejected', ({ playerId, word, reason }) => {
     speech.className = 'speech rejected';
     speech.textContent = word;
   }
-  if (playerId === socket.id) {
+  if (isMe(playerId)) {
     const reject = $('#reject-reason');
     reject.textContent = `✗ ${reason}`;
     show(reject);
     wordInput.select();
+    if (window.Sounds) window.Sounds.play('rejected');
   }
   addLog(`${playerNickname(playerId)} ✗ ${word} (${reason})`, 'bad');
 });
@@ -183,6 +188,7 @@ socket.on('bombExploded', ({ playerId, livesLeft }) => {
   setTimeout(() => bomb.classList.remove('exploding'), 650);
   $('#syllable').textContent = '';
   addLog(`💥 ¡La bomba explotó con ${playerNickname(playerId)}!`, 'bad');
+  if (window.Sounds) window.Sounds.play('explosion');
 });
 
 socket.on('lifeGained', ({ playerId, lives }) => {
@@ -193,6 +199,7 @@ socket.on('lifeGained', ({ playerId, lives }) => {
   }
   updateSeatLives(playerId);
   addLog(`✨ ${playerNickname(playerId)} completó el alfabeto y gana una vida`, 'ok');
+  if (window.Sounds) window.Sounds.play('life');
 });
 
 socket.on('playerEliminated', ({ playerId }) => {
@@ -212,6 +219,7 @@ socket.on('gameOver', ({ winnerId, winnerNickname, gameState }) => {
     ? `¡${winnerNickname} gana la partida!`
     : 'Fin de la partida';
   show($('#gameover-overlay'));
+  if (window.Sounds) window.Sounds.play(isMe(winnerId) ? 'win' : 'gameover');
 });
 
 $('#back-lobby-btn').addEventListener('click', exitGameView);

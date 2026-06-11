@@ -9,6 +9,9 @@ Juego online de palabras para jugar con amigos, inspirado en **BombParty** de [j
 - 🌍 **Diccionarios personalizados**: sube tu propio `.txt` para añadir palabras o jugar en cualquier idioma.
 - ⚡ Tiempo real con Socket.IO: ves lo que escriben los demás mientras juegan.
 - ✨ Letras bonus: completa el alfabeto con tus palabras y gana una vida extra.
+- 💬 **Chat** en la sala, con avisos de quién entra, sale o gana.
+- 🔊 **Efectos de sonido** (palabra válida, explosión, vida, victoria…) con botón para silenciar.
+- 💾 **Persistencia**: las salas y diccionarios sobreviven a un reinicio del servidor, y si refrescas la pestaña o se cae la red, recuperas tu sitio automáticamente.
 
 ## Requisitos
 
@@ -37,6 +40,10 @@ Abre **http://localhost:3000** en el navegador. ¡Listo!
 5. Gana el último jugador con vidas. Para volver a jugar, el líder pulsa empezar de nuevo.
 
 Si entras en una sala con partida en curso, quedas de espectador hasta la siguiente.
+
+**Chat y sonidos:** debajo de la arena hay un chat para hablar con la sala (también muestra avisos de quién entra, sale o gana). El botón 🔊 de la esquina superior derecha activa o silencia los efectos de sonido (la preferencia se recuerda en tu navegador).
+
+**Reconexión:** si refrescas la pestaña o pierdes la conexión un momento, vuelves a entrar a tu sala automáticamente y conservas tu sitio. Si el servidor se reinicia, las salas (con sus ajustes, diccionario y chat) se recuperan del disco.
 
 ## Diccionarios personalizados 🌍
 
@@ -71,8 +78,13 @@ El servidor escucha en el puerto 3000 (configurable con la variable `PORT`). Opc
 Con el servidor levantado en otra terminal (`npm start`):
 
 ```bash
-node test/e2e.js        # simula 3+ jugadores: salas, límite de 10, diccionarios y una partida completa
-npm run test:dictionary # estadísticas del diccionario y sílabas de ejemplo
+node test/e2e.js              # salas, límite de 10, diccionarios, chat, reconexión y una partida completa
+npm run test:dictionary       # estadísticas del diccionario y sílabas de ejemplo
+
+# Persistencia (en dos fases, reiniciando el servidor entre medias):
+node test/persistence.js setup   # crea una sala con diccionario propio
+#   -> reinicia el servidor (Ctrl+C y npm start de nuevo)
+node test/persistence.js verify  # comprueba que la sala, el diccionario y el chat sobrevivieron
 ```
 
 La prueba e2e tarda ~1–2 minutos porque espera explosiones reales de la bomba.
@@ -81,10 +93,12 @@ La prueba e2e tarda ~1–2 minutos porque espera explosiones reales de la bomba.
 
 ```
 server/
-  index.js        Express + Socket.IO + subida de diccionarios
-  roomManager.js  Salas, códigos, líder, límite de 10 jugadores
+  index.js        Express + Socket.IO, chat, reconexión y subida de diccionarios
+  roomManager.js  Salas, códigos, líder, límite de 10 jugadores y persistencia en disco
   game.js         Lógica de la partida (bomba, turnos, vidas, letras bonus)
   dictionary.js   Diccionarios, normalización e índice de sílabas
 public/           Interfaz web (HTML/CSS/JS sin frameworks)
-test/e2e.js       Prueba end-to-end automatizada
+  js/sounds.js    Efectos de sonido generados con la Web Audio API
+data/rooms.json   Estado guardado de las salas (se crea solo; ignorado por git)
+test/             Pruebas automatizadas (e2e.js, persistence.js)
 ```
